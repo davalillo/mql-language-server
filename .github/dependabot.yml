@@ -23,3 +23,15 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 10
+    groups:
+      # `github/codeql-action` requires every step in a workflow to run the same
+      # release: the per-language bundles are selected at `init` time, so a skew
+      # between `init` and `analyze` hard-fails with
+      #   "Loaded a configuration file for version 'X', but running version 'Y'."
+      # Dependabot tracks the two steps as separate dependencies and would
+      # otherwise open one PR per step, letting one half land alone and break
+      # CodeQL on main (PRs #131/#135, #227, #243/#245). Grouping the action's
+      # sub-paths keeps both pins in a single PR.
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
