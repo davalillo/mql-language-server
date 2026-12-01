@@ -334,9 +334,17 @@ jobs:
           REQ='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}'
           set +e
           (printf 'Content-Length: %d\r\n\r\n%s' "${#REQ}" "$REQ"; sleep 12) \
-            | timeout 15 bin/mql-lsp-server-linux-x64 > handshake.out 2>/dev/null
+            | timeout 15 bin/mql-lsp-server-linux-x64 > handshake.out 2> handshake.err
           set -e
-          grep -q '"capabilities"' handshake.out
+          # Last gate before the release is created: keep stderr and dump both
+          # files on failure, so a silent server is diagnosable here too (#255
+          # fixed the two native-ARM jobs, this one runs on the publishing job).
+          if ! grep -q '"capabilities"' handshake.out; then
+            echo "::error::LSP initialize handshake failed (linux-x64)"
+            echo "--- handshake.out ---"; cat handshake.out || true
+            echo "--- handshake.err ---"; cat handshake.err || true
+            exit 1
+          fi
           echo "LSP initialize handshake OK (linux-x64)"
 
       - name: Create/Update release
