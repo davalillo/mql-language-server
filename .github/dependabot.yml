@@ -15,8 +15,18 @@ updates:
       # Dependabot must not propose bumps past the ceiling — any move past it is an
       # explicit, reviewed change (see PR #132 for the original verdict and the
       # OmniSharp.Extensions 0.19.11 upgrade for the move to the 12.4.1 floor).
+      # The 12.5.0 floor (PR #240) also broke the *published* binary, which the PR
+      # checks never see: the single-file build threw at startup, before answering
+      # `initialize`,
+      #   System.MissingMethodException: Method not found:
+      #   'Task`1<System.__Canon> MediatR.RequestHandlerDelegate`1.Invoke()'
+      # from MediatR.Pipeline.RequestExceptionProcessorBehavior`2.Handle. OmniSharp
+      # 0.19.11 is built against the 12.4.1 surface, so the floor is 12.4.1 again
+      # and every 12.5.x bump stays blocked until OmniSharp ships a release built
+      # against it. Found by the native-ARM release smoke gate (run 46645275117);
+      # the local suite cannot see it because unit tests never start the server.
       - dependency-name: "mediatr"
-        versions: [">= 13.0.0"]
+        versions: [">= 12.5.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
