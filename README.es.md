@@ -296,11 +296,11 @@ No requiere pasos adicionales. Antlr4BuildTasks maneja todo automáticamente.
 - ✅ Dos parsers ANTLR (MQL4 + MQL5), conscientes del preprocesador (expansión de macros, includes anidados, condicionales)
 - ✅ Superficie LSP completa: más de 20 handlers registrados (símbolos, definiciones, referencias, rename, autocompletado, hover, ayuda de firma, diagnósticos en pull mode, code actions, color, formateo, plegado, rango de selección, símbolos del workspace, moniker, inlay hints)
 - ✅ Índice de símbolos: escaneo del workspace + índice de ocurrencias + caché LRU de reutilización de parseo
-- ✅ Suite de pruebas: 1.813 pruebas en verde (`dotnet test`, excluye la categoría Performance)
+- ✅ Suite de pruebas: 1.867 pruebas en verde (`dotnet test`, excluye la categoría Performance)
 - ✅ Dataset de builtins: 3.673 entradas guiadas por la documentación (887 MQL4 / 2.786 MQL5) con procedencia por entrada, crecidas y auditadas por pases de dataset guiados por issues
 - ✅ Binarios: Linux x64/ARM64, macOS x64/ARM64, Windows x64/ARM64 (autocontenidos, de archivo único)
 - ✅ CI/CD: GitHub Actions — CI de PR, pipeline de release con pruebas de humo en ARM nativo, puerta de vulnerabilidades de dependencias
-- ✅ Publicado: GitHub Releases y nuget.org (`mql-language-server`, estable 2.7.3) vía Trusted Publishing
+- ✅ Publicado: GitHub Releases y nuget.org (`mql-language-server`, estable 2.7.4) vía Trusted Publishing
 
 ## Seguridad
 
@@ -313,7 +313,7 @@ Ejecutar las pruebas unitarias:
 dotnet test
 ```
 
-Cobertura de pruebas: 1.813 pruebas (consulte el [CHANGELOG](CHANGELOG.md) para conocer el estado actual de la suite) que cubren el parser, los handlers LSP y casos límite.
+Cobertura de pruebas: 1.867 pruebas (consulte el [CHANGELOG](CHANGELOG.md) para conocer el estado actual de la suite) que cubren el parser, los handlers LSP y casos límite.
 
 ### Cobertura de código con Coverlet
 
