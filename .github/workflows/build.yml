@@ -79,9 +79,17 @@ jobs:
           REQ='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}'
           set +e
           (printf 'Content-Length: %d\r\n\r\n%s' "${#REQ}" "$REQ"; sleep 12) \
-            | timeout 15 bin_temp/arm64/mql-lsp-server > handshake.out 2>/dev/null
+            | timeout 15 bin_temp/arm64/mql-lsp-server > handshake.out 2> handshake.err
           set -e
-          grep -q '"capabilities"' handshake.out
+          # A bare `grep -q` gives no reason why the server stayed silent, and
+          # discarding stderr hides the crash that causes it. Dump both files
+          # when the handshake fails so the gate is diagnosable, not just red.
+          if ! grep -q '"capabilities"' handshake.out; then
+            echo "::error::LSP initialize handshake failed (linux-arm64 native)"
+            echo "--- handshake.out ---"; cat handshake.out || true
+            echo "--- handshake.err ---"; cat handshake.err || true
+            exit 1
+          fi
           echo "LSP initialize handshake OK (linux-arm64 native)"
 
   smoke-test-win-arm64:
@@ -120,7 +128,7 @@ jobs:
           REQ='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}'
           set +e
           (printf 'Content-Length: %d\r\n\r\n%s' "${#REQ}" "$REQ"; sleep 12) \
-            | ./bin_temp/arm64/mql-lsp-server.exe > handshake.out 2>/dev/null &
+            | ./bin_temp/arm64/mql-lsp-server.exe > handshake.out 2> handshake.err &
           SERVER_PID=$!
           set -e
           for _ in $(seq 1 15); do
@@ -128,7 +136,14 @@ jobs:
             sleep 1
           done
           kill "$SERVER_PID" 2>/dev/null || true
-          grep -q '"capabilities"' handshake.out
+          # Same rationale as the linux-arm64 job: keep stderr and dump both
+          # files on failure, so a silent server is diagnosable.
+          if ! grep -q '"capabilities"' handshake.out; then
+            echo "::error::LSP initialize handshake failed (win-arm64 native)"
+            echo "--- handshake.out ---"; cat handshake.out || true
+            echo "--- handshake.err ---"; cat handshake.err || true
+            exit 1
+          fi
           echo "LSP initialize handshake OK (win-arm64 native)"
 
   publish-binaries:
