@@ -300,7 +300,7 @@ No additional steps required. Antlr4BuildTasks handles everything automatically.
 - ✅ Builtin dataset: 3,673 documentation-driven entries (887 MQL4 / 2,786 MQL5) with per-entry provenance, grown and audited by issue-driven dataset passes
 - ✅ Binaries: Linux x64/ARM64, macOS x64/ARM64, Windows x64/ARM64 (self-contained, single-file)
 - ✅ CI/CD: GitHub Actions — PR CI, release pipeline with native-ARM smoke tests, dependency vulnerability gate
-- ✅ Published: GitHub Releases and nuget.org (`mql-language-server`, stable 2.7.4) via Trusted Publishing
+- ✅ Published: GitHub Releases and nuget.org (`mql-language-server`, stable 2.7.5) via Trusted Publishing
 
 ## Security
 
