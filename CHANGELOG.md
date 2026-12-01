@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [2.7.5] - 2026-12-01
+
+### Fixed
+
+- fix(deps): restore the direct MediatR pin floor to `[12.4.1, 13.0.0)` (PR #256, merge commit `fc94fc5`). PR #240 had raised the direct MediatR pin floor from `12.4.1` to `12.5.0` while leaving the adjacent comment documenting the `12.4.1` floor and its reason — OmniSharp.Extensions 0.19.11 is built against that API surface — so the resolved package no longer matched the server that ships it. The mismatch never surfaced in `Build and Test` (it builds handlers directly and never constructs the MediatR pipeline graph the real server builds at startup; only the release gate starts the server) and only showed in the published binary: the server threw before answering `initialize` with `System.MissingMethodException: Method not found: 'System.Threading.Tasks.Task`1<System.__Canon> MediatR.RequestHandlerDelegate`1.Invoke()'`, raised from `OmniSharp.Extensions.LanguageServer.Server.Pipelines.ResolveCommandPipeline`2.Handle`, followed by `Tried to send request or notification before initialization was completed` and `exit code 1`. The native-ARM release smoke gate (run `46645275117`) caught it and skipped `Publish all platforms`, so nothing was published: **2.7.4 was tagged but never released, and 2.7.5 is the first published build of the 2.7.4 content — see the `[2.7.4]` section below.** The fix restores `[12.4.1, 13.0.0)` and moves the Dependabot `mediatr` ignore rule to `versions: [">= 12.5.0"]`, subsuming the old `>= 13.0.0` licence guard. Verified: `OmniSharp.Extensions.JsonRpc 0.19.11` declares `MediatR 12.4.1`, upstream `Directory.Packages.props` at `v0.19.11` pins `12.4.1`, and no package in the graph requires `>= 12.5.0`, so the floor resolves deterministically; the post-merge Dependabot run proposed no MediatR PR, confirming the ignore rule. No changelog entries were added for #255/#257 (CI-only, no artifact impact).
+
 ## [2.7.4] - 2026-12-01
 
 ### Changed
