@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
+# Numeric locale must be C: jq emits dot-decimal floats, and under locales
+# whose decimal separator is a comma (e.g. es_ES.UTF-8) printf rejects them
+# ("invalid number") and the comparison step aborts the script.
+export LC_NUMERIC=C
+
 # ================================================================
 # MQL Language Server - Benchmark Runner
 # ================================================================
@@ -314,10 +319,10 @@ compare_with_jq() {
     printf "  After:   %.2fms (median)\n" "$current_parsing"
 
     if (( $(echo "$improvement > 0" | bc -l) )); then
-        printf "  %b IMPROVED: +%.1f%% faster %b\n" "${GREEN}" "$improvement" "✅" "${NC}"
+        printf "  %b IMPROVED: +%.1f%% faster ✅%b\n" "${GREEN}" "$improvement" "${NC}"
     elif (( $(echo "$improvement < 0" | bc -l) )); then
         local degradation=$(echo "$improvement" | tr -d '-')
-        printf "  %b REGRESSED: -%.1f%% slower %b\n" "${RED}" "$degradation" "❌" "${NC}"
+        printf "  %b REGRESSED: -%.1f%% slower ❌%b\n" "${RED}" "$degradation" "${NC}"
     else
         printf "  %b UNCHANGED %b\n" "${YELLOW}" "${NC}"
     fi

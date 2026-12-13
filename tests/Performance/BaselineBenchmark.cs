@@ -5,6 +5,14 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using MqlLanguageServer.Lsp.Handlers;
+using MqlLanguageServer.Lsp.Server;
+using MqlLanguageServer.Models;
+using MqlLanguageServer.Parser;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Xunit;
 
 namespace MqlLanguageServer.Tests.Performance;
 
@@ -17,6 +25,167 @@ public class BaselineBenchmark
     public BaselineBenchmark()
     {
     }
+
+    #region Executable Benchmark
+
+    private static readonly string FixturesDirectory = Path.Combine(
+        Path.GetDirectoryName(typeof(BaselineBenchmark).Assembly.Location)!,
+        "..", "..", "..", "..", "tests", "fixtures", "real", "mql4");
+
+    /// <summary>
+    /// The canonical large real-world fixture: the ~313KB CAppDialog-derived
+    /// class header (Account_Protector.mqh, EarnForex, Apache-2.0). It is the
+    /// heaviest parse in the fixture tree, which makes it the representative
+    /// workload for a stable parse-time baseline.
+    /// </summary>
+    private const string CanonicalLargeFixture = "Account_Protector.mqh";
+
+    /// <summary>Marker inside the fixture; the completion caret is parked on it.</summary>
+    private const string CompletionPositionMarker = "m_DPIScale";
+
+    private const int WarmupRuns = 3;
+    private const int MeasuredSamples = 12;
+    private const string DefaultMilestone = "baseline-initial";
+
+    /// <summary>
+    /// Executable baseline benchmark over the real parse path:
+    /// <see cref="Mql4AntlrParser.ParseFile"/> on the canonical large real-world
+    /// fixture, plus a real completion count obtained through the public
+    /// <see cref="CompletionHandler"/> completion service (no placeholders).
+    ///
+    /// Gated with <c>Skip.IfNot</c> (xunit.skippablefact): skipped unless
+    /// ENABLE_BENCHMARK=true, so CI and ordinary local runs stay fast.
+    /// run-benchmark.sh sets the variable and greps the console output for
+    /// "Benchmark complete" to confirm completion.
+    /// </summary>
+    [SkippableFact]
+    public void Parse_Baseline_OverCanonicalLargeFixture_MeasuresRealPath()
+    {
+        Skip.IfNot(ShouldRunBenchmark(),
+            "Benchmark disabled: set ENABLE_BENCHMARK=true to run it (run-benchmark.sh does this automatically).");
+
+        var environment = DetectEnvironment();
+        LogEnvironment(environment);
+
+        var parser = new Mql4AntlrParser();
+        var fixturePath = GetFixtureFilePath(CanonicalLargeFixture);
+        var content = File.ReadAllText(fixturePath);
+
+        // Warm-up runs: let JIT compilation and parser-internal caches settle
+        // before any sample is recorded.
+        for (var warmup = 0; warmup < WarmupRuns; warmup++)
+        {
+            _ = parser.ParseFile(content, fixturePath);
+        }
+
+        var completionHandler = CreateCompletionHandler(parser, content, fixturePath);
+        var completionRequest = CreateCompletionRequest(fixturePath, content);
+
+        var parseTimes = new List<double>();
+        var symbolCounts = new List<double>();
+        var completionCounts = new List<double>();
+
+        for (var sample = 0; sample < MeasuredSamples; sample++)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var file = parser.ParseFile(content, fixturePath);
+            stopwatch.Stop();
+
+            parseTimes.Add(stopwatch.Elapsed.TotalMilliseconds);
+            symbolCounts.Add(file.Symbols.Count);
+
+            var completion = completionHandler
+                .Handle(completionRequest, CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+            completionCounts.Add(completion.Items is null ? 0 : completion.Items.Count());
+        }
+
+        Assert.True(parseTimes.All(static t => t > 0), "Parse time samples must be positive");
+        Assert.True(symbolCounts.All(static c => c > 0), "The canonical fixture must yield symbols");
+
+        var results = new BenchmarkResults
+        {
+            Environment = environment,
+            Parsing = CalculateStats(parseTimes),
+            SymbolCount = CalculateStats(symbolCounts),
+            CompletionCount = CalculateStats(completionCounts),
+            CommitHash = GetCurrentGitCommit() ?? "unknown",
+            Notes =
+                "All values are live measurements, no placeholders. " +
+                $"Parsing/SymbolCount: Mql4AntlrParser.ParseFile over tests/fixtures/real/mql4/{CanonicalLargeFixture} " +
+                "(canonical large real-world fixture), after WarmupRuns warm-up parses that are excluded from the stats. " +
+                "CompletionCount: number of items returned by the public CompletionHandler completion service (MQL4 profile) " +
+                "for a deterministic caret position inside the same fixture, one request per measured sample. " +
+                $"Warm-up runs: {WarmupRuns}, measured samples: {MeasuredSamples}."
+        };
+
+        PrintResults(results);
+        SaveResults(results, GetMilestoneName(), GetBenchmarksOutputDirectory());
+
+        // run-benchmark.sh greps the console output for this marker.
+        Console.WriteLine("Benchmark complete");
+    }
+
+    private static string GetFixtureFilePath(string fileName)
+    {
+        var path = Path.GetFullPath(Path.Combine(FixturesDirectory, fileName));
+        Assert.True(File.Exists(path), $"Fixture not found: {path}");
+        return path;
+    }
+
+    /// <summary>
+    /// benchmarks/ directory next to the test assembly
+    /// (tests/bin/&lt;config&gt;/&lt;tfw&gt;/benchmarks), which is where
+    /// run-benchmark.sh looks for the produced JSON before moving it into the
+    /// repository benchmarks/ directory.
+    /// </summary>
+    private static string GetBenchmarksOutputDirectory()
+    {
+        return Path.Combine(
+            Path.GetDirectoryName(typeof(BaselineBenchmark).Assembly.Location)!,
+            "benchmarks");
+    }
+
+    /// <summary>Milestone label, normally supplied by run-benchmark.sh.</summary>
+    private static string GetMilestoneName()
+    {
+        var milestone = Environment.GetEnvironmentVariable("BENCHMARK_MILESTONE");
+        return string.IsNullOrWhiteSpace(milestone) ? DefaultMilestone : milestone.Trim();
+    }
+
+    private static CompletionHandler CreateCompletionHandler(Mql4AntlrParser parser, string content, string filePath)
+    {
+        var documentStore = new OpenDocumentStore();
+        var mqlFile = parser.ParseFile(content, filePath);
+        documentStore.AddOrUpdate(new Uri(filePath), mqlFile, content);
+        return new CompletionHandler(NullLogger<CompletionHandler>.Instance, parser, documentStore);
+    }
+
+    /// <summary>
+    /// Deterministic completion request: caret on the first occurrence of the
+    /// marker (a class-field declaration in the fixture), so the measured
+    /// completion count is reproducible run to run.
+    /// </summary>
+    private static CompletionParams CreateCompletionRequest(string filePath, string content)
+    {
+        var markerIndex = content.IndexOf(CompletionPositionMarker, StringComparison.Ordinal);
+        Assert.True(markerIndex >= 0,
+            $"Completion position marker '{CompletionPositionMarker}' not found in {CanonicalLargeFixture}");
+
+        var beforeMarker = content.Substring(0, markerIndex);
+        var line = beforeMarker.Count(static c => c == '\n');
+        var lineStart = beforeMarker.LastIndexOf('\n') + 1;
+        var character = markerIndex - lineStart;
+
+        return new CompletionParams
+        {
+            TextDocument = new TextDocumentIdentifier(new Uri(filePath)),
+            Position = new Position(line, character),
+        };
+    }
+
+    #endregion
 
     #region Environment Detection
 
@@ -252,10 +421,10 @@ public class BaselineBenchmark
         }
     }
 
-    private void SaveResults(BenchmarkResults results, string milestoneName)
+    private void SaveResults(BenchmarkResults results, string milestoneName, string? outputDirectory = null)
     {
         // Create benchmarks directory if it doesn't exist
-        var benchmarksDir = "benchmarks";
+        var benchmarksDir = outputDirectory ?? "benchmarks";
         if (!Directory.Exists(benchmarksDir))
         {
             Directory.CreateDirectory(benchmarksDir);
@@ -306,6 +475,12 @@ public class BaselineBenchmark
         public required BenchmarkStats SymbolCount { get; set; }
         public required BenchmarkStats CompletionCount { get; set; }
         public string CommitHash { get; set; } = "unknown";
+
+        /// <summary>
+        /// Documents what each statistic measures. Every statistic is a real
+        /// live measurement; nothing is a placeholder or fabricated value.
+        /// </summary>
+        public string? Notes { get; set; }
     }
 
     #endregion
